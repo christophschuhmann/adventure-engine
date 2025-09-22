@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dovis – Textadventure-Baukasten (JSONC + Conditions)</title>
+
+  <!--
+    ========================= DESIGN-ZIEL =========================
+    - Hauptlayout passt 100% in den sichtbaren Bildschirm (keine Seiten-Scrollbars).
+    - Nur die Logbox hat internen Scroll, damit man viel Feedback lesen kann.
+    - Farben & Buttons angenehm, aber schlicht.
+  -->
+  <style>
+    :root {
+      --bg:#0b0f14; --panel:#141a22; --ink:#e7f2ff; --muted:#9fb3c8;
+      --acc:#7dd3fc; --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+      --border:#1b2430; --soft:#0e1520;
+    }
+    /* Seite auf genaue Höhe fixieren und globales Scrollen vermeiden */
+    html, body { height:100vh; margin:0; overflow:hidden; background:linear-gradient(180deg,#0b0f14,#0a1018); color:var(--ink); font:16px/1.5 system-ui,Segoe UI,Roboto,Ubuntu; }
+    /* Dreiteiliges Layout: Kopf, Inhalt (füllt), Fuß */
+    .wrap { height:100%; display:grid; grid-template-rows:auto 1fr auto; }
+    header, footer { padding:10px 14px; background:var(--panel); border-bottom:1px solid #1f2937; }
+    footer { border-top:1px solid #1f2937; border-bottom:none; color:var(--muted); font-size:13px; }
+
+    /* Der Mittelteil ist ein Grid (linke Szene + rechte Sidebar) und füllt die Höhe vollständig. */
+    .grid {
+      display:grid; grid-template-columns: 1.5fr 1fr; gap:12px; padding:12px;
+      /* Wichtig: der mittlere Bereich muss seine Höhe nutzen, nicht weiter expandieren */
+      min-height:0; /* erlaubt Kindern, overflow:auto zu nutzen */
+    }
+
+    /* Karten (Paneels) – jede Karte füllt die Höhe ihres Grid-Slots */
+    .card {
+      display:flex; flex-direction:column;
+      min-height:0; /* erlaubt inneren Scroll */
+      background:var(--soft); border:1px solid var(--border); border-radius:12px; box-shadow:0 0 0 1px #0a1018 inset;
+    }
+    .card h2 { margin:0; padding:10px 12px; border-bottom:1px solid #17202b; font-size:15px; color:var(--muted); letter-spacing:.2px; }
+    .body {
+      /* Inhalt der Karte füllt, hat aber interne Scrolls, wenn etwas überläuft */
+      flex:1; min-height:0; overflow:auto;
+      padding:12px;
+    }
+
+    .desc { white-space:pre-wrap; margin-bottom:8px; }
+    .log  { height:200px; overflow:auto; background:#0a0f16; padding:8px; border-radius:8px; border:1px solid #16202a; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .btn { border:1px solid #243244; background:#101826; color:var(--ink); padding:8px 10px; border-radius:10px; cursor:pointer; }
+    .btn:hover { border-color:#3b82f6; box-shadow:0 0 0 2px #0b1220 inset; }
+    .btn.secondary { color:#cfe3ff; border-color:#203048; }
+    .actions, .exits, .items { display:flex; flex-wrap:wrap; gap:8px; }
+    .kv { display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
+    .stat { background:#0b1020; padding:6px 8px; border-radius:8px; border:1px solid #172038; }
+    .pill { padding:4px 8px; border-radius:999px; border:1px solid #233046; color:#cfe3ff; font-size:12px; cursor:pointer; }
+    .pill:hover { border-color:#3b82f6; }
+    .inputline { display:flex; gap:8px; }
+    .inputline input { flex:1; padding:8px 10px; border-radius:10px; border:1px solid #203047; background:#0b1220; color:var(--ink); }
+    code.small { font-size:12px; color:var(--muted); }
+    label.toggle { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid #243244; border-radius:8px; background:#0f1722; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Kopfzeile: Ordner öffnen / Speichern / Reset / Debug -->
+  <header>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+      <button class="btn" id="btnOpen">📂 Ordner öffnen</button>
+      <button class="btn" id="btnSave" title="Alle JSON/JSONC & Spielstand in Ordner schreiben">💾 Speichern</button>
+      <button class="btn secondary" id="btnReset">🔄 Neu starten</button>
+      <label class="toggle" title="Debug-Ausgaben im Log anzeigen">
+        <input type="checkbox" id="chkDebug"/> Debug
+      </label>
+      <span class="muted">|</span>
+      <span id="folderInfo" class="muted"><em>Kein Ordner gewählt – Demo-Szenario aktiv.</em></span>
+    </div>
+  </header>
+
+  <!-- Mittelteil: linke „Szene“-Spalte + rechte Sidebar -->
+  <main class="grid">
+    <!-- Linke Karte: Szene, Exits, Aktionen, Konsole, Log -->
+    <section class="card">
+      <h2>Szene</h2>
+      <div class="body">
+        <div id="desc" class="desc"></div>
+
+        <h3>Ausgänge</h3>
+        <div id="exits" class="exits"></div>
+
+        <h3>Aktionen</h3>
+        <div id="actions" class="actions"></div>
+
+        <h3>Konsole</h3>
+        <div class="inputline">
+          <input id="cmd" placeholder='z.B. "öffnen truhe", "nimm schlüssel", "angriff ratte", "gehe grabkammer"'/>
+          <button class="btn" id="btnCmd">Ausführen</button>
+        </div>
+
+        <h3>Log</h3>
+        <div id="log" class="log"></div>
+      </div>
+    </section>
+
+    <!-- Rechte Karte: Status & Inventar -->
+    <aside class="card">
+      <h2>Spieler & Inventar</h2>
+      <div class="body">
+        <div class="kv">
+          <div class="stat">HP: <span id="hp"></span></div>
+          <div class="stat">Stamina: <span id="st"></span></div>
+          <div class="stat">Mana: <span id="mp"></span></div>
+          <div class="stat">Zeit: <span id="time"></span></div>
+        </div>
+
+        <h3>Inventar (klicken zum Ablegen)</h3>
+        <div id="inv" class="items"></div>
+
+        <h3>Welt</h3>
+        <div class="kv">
+          <div class="stat">Wetter: <span id="weather"></span></div>
+          <div class="stat">Tageszeit: <span id="tod"></span></div>
+          <div class="stat">Ort: <span id="loc"></span></div>
+          <div class="stat">Besuche hier: <span id="vis"></span></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Fußzeile: kurzer Hinweis -->
+  <footer>
+    <div>💡 Datenstruktur: <code class="small">world.jsonc</code>, Ordner <code class="small">locations/</code>, <code class="small">items/</code>, <code class="small">actors/</code>. Demo-Ordner wird mit <strong>kommentierten JSONC</strong>-Dateien initialisiert.</div>
+  </footer>
+</div>
+
+<script>
+/* ============================================================================
+   TEIL 1 — HILFSFUNKTIONEN, LOGGING & GRUNDGERÜST
+   ----------------------------------------------------------------------------
+   Ziel: kleine Utilities, robustes Logging, JSONC-Handling.
+============================================================================ */
+
+/** Tiefen-Kopie via JSON (für einfache Objekte ausreichend) */
+const clone  = o => JSON.parse(JSON.stringify(o));
+
+/** Formatiertes JSON ohne Kommentare (für reguläre JSON-Strings) */
+const pretty = o => JSON.stringify(o, null, 2);
+
+/** Sicherer Try/Catch-Wrapper – Fehler landen sichtbar im Log. */
+function tryRun(fn) {
+  try { return fn(); }
+  catch (err) {
+    console.error(err);
+    logMsg(`[FEHLER] ${err.message||err}`, "bad");
+  }
+}
+
+/** Zufallswahl mit optionalen Gewichten (für „random“-Effekt) */
+function rngPick(arr, weights=null){
+  if(!weights) return arr[Math.floor(Math.random()*arr.length)];
+  const sum=weights.reduce((a,b)=>a+b,0); let r=Math.random()*sum;
+  for(let i=0;i<arr.length;i++){ r-=weights[i]; if(r<=0) return arr[i]; }
+  return arr[arr.length-1];
+}
+
+/** Lesbares Auflisten von Namen (für Beschreibung) */
+function fmtList(names){
+  if(!names||!names.length) return "nichts";
+  if(names.length===1) return names[0];
+  return names.slice(0,-1).join(", ")+" und "+names[names.length-1];
+}
+
+/** Protolliert Text im Log-Bereich; farbige Akzente je nach Typ */
+function logMsg(txt, cls=null){
+  const logEl = document.getElementById("log");
+  const div = document.createElement("div");
+  div.textContent = txt;
+  if (cls==="ok")   div.style.color = "var(--ok)";
+  if (cls==="bad")  div.style.color = "var(--bad)";
+  if (cls==="warn") div.style.color = "var(--warn)";
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/* ============================================================================
+   TEIL 2 — JSONC: KOMMENTAR-UNTERSTÜTZUNG
+   ----------------------------------------------------------------------------
+   JSON kennt keine Kommentare. Wir nutzen JSONC:
+   - Beim Lesen entfernen wir Kommentare.
+   - Beim Schreiben können wir kommentierte .jsonc-Dateien ausgeben.
+============================================================================ */
+
+/** Strippt //- und /* *-/ Kommentare, respektiert Strings (", \") */
+function stripJsonComments(text){
+  let out = ""; let inStr = false; let strQuote = '"'; let esc = false; let i=0;
+  while (i < text.length){
+    const ch = text[i], next = text[i+1];
+    if (inStr){
+      out += ch;
+      if (esc) { esc=false; }
+      else if (ch === "\\") { esc=true; }
+      else if (ch === strQuote) { inStr=false; }
+      i++; continue;
+    }
+    if (ch === '"' || ch === "'"){ inStr = true; strQuote = ch; out += ch; i++; continue; }
+    // Zeilenkommentar //
+    if (ch === "/" && next === "/"){ i+=2; while (i<text.length && text[i] !== "\n") i++; continue; }
+    // Blockkommentar /* ... */
+    if (ch === "/" && next === "*"){ i+=2; while (i<text.length && !(text[i]==="*" && text[i+1]==="/")) i++; i+=2; continue; }
+    out += ch; i++;
+  }
+  return out;
+}
+
+/* ============================================================================
+   TEIL 3 — DEMO-SZENARIO (IN-MEMORY), NEUES ITEM-SCHEMA
+   ----------------------------------------------------------------------------
+   Wichtig: Items haben jetzt "actions[]" (nicht nur "use").
+   Jede Action kann Conditions, Costs und Effects haben.
+============================================================================ */
+
+/**
+ * CONDITIONS – NEUES SELBSTERKLÄRENDES SCHEMA
+ * -------------------------------------------
+ *  1) Vergleich zweier Pfade:
+ *     { "left":"player.stats.hp", "op":"<", "right": { "path":"player.stats.maxHp" } }
+ *  2) Vergleich Pfad vs. Wert:
+ *     { "left":"world.globals.weather", "op":"==", "right":"regen" }
+ *  3) Logikcontainer:
+ *     { "all":[ ... ] }, { "any":[ ... ] }, { "not": { ... } }
+ */
+
+/** Demo-Daten im Speicher – werden so oder kommentiert in Dateien geschrieben. */
+const DUMMY = {
+  world: { id:"demo", title:"Die Krypta von Dovis", startLocation:"eingang",
+    globals:{ time:0, timeOfDay:"morgen", weather:"regen", difficulty:"normal" }, flags:[] },
+  locations: [
+    { id:"eingang", name:"Krypta – Eingang", tags:["dungeon"],
+      locals:{ visits:0, torchLit:false }, items:["apfel","fackel"], actors:["ratte"],
+      exits:[ { to:"halle", label:"In die dunkle Halle", onTraverse:[{kind:"inc", path:"world.globals.time", amount:1}] } ],
+      events:{ onEnter:[{kind:"inc", path:"current.locals.visits", amount:1}],
+               onFirstEnter:[{kind:"message", text:"Ein kalter Luftzug weht aus der Tiefe."}] },
+      description:[
+        { priority:100, conditions:[{left:"current.locals.torchLit", op:"==", right:true}],
+          template:"Deine Fackel erhellt den Eingang der Krypta. Du siehst {{items_here}}." },
+        { priority:10, template:"Es ist düster und feucht. Irgendwo raschelt es. Auf dem Boden liegt {{items_here}}." }
+      ],
+      actions:[ { id:"light_torch", verb:"anzünden", label:"Fackel anzünden", targetType:"location",
+        conditions:[{left:"player.inventory", op:"has", right:"fackel"}],
+        costs:[{kind:"stamina", amount:1}],
+        effects:[{kind:"set", path:"current.locals.torchLit", value:true}],
+        successText:"Du entzündest die Fackel. Es wird heller." } ]
+    },
+    { id:"halle", name:"Dunkle Halle", tags:["dungeon"], locals:{ visits:0, chestOpened:false },
+      items:["truhe_rostig"],
+      exits:[
+        { to:"eingang", label:"Zurück zum Eingang", onTraverse:[{kind:"inc", path:"world.globals.time", amount:1}] },
+        { to:"grabkammer", label:"Zur Grabkammer",
+          requirements:[
+            { any:[
+              { left:"player.inventory", op:"has", right:"schluessel" },
+              { left:"world.flags", op:"has", right:"schluessel_flag" }
+            ]}
+          ],
+          onTraverse:[{kind:"inc", path:"world.globals.time", amount:1}] }
+      ],
+      events:{ onEnter:[{kind:"inc", path:"current.locals.visits", amount:1}] },
+      description:[
+        { priority:50, conditions:[{left:"current.locals.visits", op:">", right:1}],
+          template:"Die Halle wirkt vertrauter. Eine rostige Truhe ist hier."},
+        { priority:0, template:"Eine hohe, dunkle Halle mit Echo. Eine Truhe zieht deine Aufmerksamkeit an."}
+      ],
+      actions:[
+        { id:"open_chest", verb:"öffnen", label:"Truhe öffnen", targetType:"item",
+          conditions:[{left:"current.items", op:"has", right:"truhe_rostig"}],
+          effects:[
+            {kind:"message", text:"Die rostige Truhe quietscht auf."},
+            {kind:"give_item", itemId:"schluessel"},
+            {kind:"flag", flag:"schluessel_flag"},
+            {kind:"message", text:"Du findest einen alten Schlüssel!"},
+            {kind:"remove_item_here", itemId:"truhe_rostig"}
+          ],
+          successText:"Du öffnest die Truhe."
+        }
+      ]
+    },
+    { id:"grabkammer", name:"Grabkammer", tags:["dungeon","boss"], locals:{ visits:0 },
+      items:[], actors:["waechter_skelett"],
+      exits:[ { to:"halle", label:"Zurück zur Halle", onTraverse:[{kind:"inc", path:"world.globals.time", amount:1}] } ],
+      events:{ onEnter:[{kind:"inc", path:"current.locals.visits", amount:1}] },
+      description:[ { priority:10, template:"In der Grabkammer erhebt sich ein knochiger Wächter vor einem steinernen Sarkophag."} ],
+      actions:[]
+    }
+  ],
+  items: [
+    /* Apfel: nur benutzbar, wenn HP < maxHP */
+    { id:"apfel", name:"Apfel", tags:["food","consumable"], description:"Ein frischer Apfel.",
+      actions:[
+        {
+          id:"eat", verb:"benutzen", label:"Essen: Apfel",
+          conditions:[ { left:"player.stats.hp", op:"<", right:{ path:"player.stats.maxHp" } } ],
+          effects:[
+            {kind:"heal", path:"player.stats.hp", amount:3},
+            {kind:"remove_item", itemId:"apfel"},
+            {kind:"message", text:"Lecker!"}
+          ],
+          successText:"Du isst den Apfel."
+        }
+      ]
+    },
+    { id:"fackel", name:"Fackel", tags:["tool"], description:"Eine einfache Fackel." },
+    { id:"schluessel", name:"Schlüssel", tags:["key"], description:"Ein alter, kalter Schlüssel." },
+    { id:"truhe_rostig", name:"Rostige Truhe", tags:["container"], description:"Vielleicht ist sie noch zu öffnen." }
+  ],
+  actors: [
+    { id:"ratte", name:"Riesige Ratte", friendly:false, stats:{hp:6, attack:2, defense:0} },
+    { id:"waechter_skelett", name:"Skelettwächter", friendly:false, stats:{hp:12, attack:3, defense:1}, loot:["schatzjuwel"] }
+  ],
+  extraItems: [{ id:"schatzjuwel", name:"Schatzjuwel", tags:["treasure"], description:"Schimmert im Fackellicht." }],
+  player: { id:"player", name:"Held", stats:{ hp:12, maxHp:12, stamina:6, mana:0 }, inventory:[], tags:[] }
+};
+
+/* ============================================================================
+   TEIL 4 — ENGINE-STRUKTUR
+   ----------------------------------------------------------------------------
+   - Engine.data:   die geladenen Definitionsdaten (world, locations, items, actors)
+   - Engine.state:  der aktuelle Spielzustand (player, flags, aktuelle Location)
+   - folderHandle:  optionaler Ordnerzugriff (File System Access API)
+   - debug:         steuert Verbose-Logging & Tooltips
+============================================================================ */
+const Engine = {
+  data: { world:null, locById:{}, itemById:{}, actorById:{} },
+  state: { world:null, player:null, currentLocationId:null },
+  folderHandle: null,
+  debug: false
+};
+
+/* ============================================================================
+   TEIL 5 — FILE SYSTEM ACCESS (Ordner öffnen / lesen / schreiben)
+   ----------------------------------------------------------------------------
+   Wir unterstützen sowohl *.json* als auch *.jsonc* (mit Kommentaren).
+============================================================================ */
+
+/** Pfad → (parentHandle, filename) auflösen, Ordner ggf. erzeugen */
+async function resolvePath(root, path){
+  const parts = path.split('/').filter(Boolean);
+  let parent = root;
+  for (let i=0;i<parts.length-1;i++){
+    parent = await parent.getDirectoryHandle(parts[i], { create:true });
+  }
+  const name = parts[parts.length-1];
+  return { parent, name };
+}
+async function ensureDir(root, path){
+  const parts = path.split('/').filter(Boolean);
+  let cur = root;
+  for (const p of parts) cur = await cur.getDirectoryHandle(p, { create:true });
+  return cur;
+}
+async function fileExists(dirHandle, path){
+  try {
+    const { parent, name } = await resolvePath(dirHandle, path);
+    await parent.getFileHandle(name);
+    return true;
+  } catch { return false; }
+}
+
+/** JSONC schreiben (String direkt), JSON schreiben (Objekt → pretty) */
+async function writeText(root, path, text){
+  const { parent, name } = await resolvePath(root, path);
+  const file = await parent.getFileHandle(name, { create:true });
+  const w = await file.createWritable();
+  await w.write(text);
+  await w.close();
+}
+async function writeJson(root, path, obj){ await writeText(root, path, pretty(obj)); }
+
+/** Liest .jsonc/.json: Kommentare werden entfernt, dann JSON.parse */
+async function readAnyJson(root, path){
+  const { parent, name } = await resolvePath(root, path);
+  const file = await parent.getFileHandle(name);
+  const fh = await file.getFile();
+  const text = await fh.text();
+  const clean = name.endsWith(".jsonc") ? stripJsonComments(text) : text;
+  return JSON.parse(clean);
+}
+
+/** Liest ALLE Dateien aus einem Ordner (json & jsonc), keyed by id */
+async function readAll(root, dir){
+  const d = await ensureDir(root, dir);
+  const out = {};
+  for await (const entry of d.values()) {
+    if (entry.kind === 'file' && (entry.name.endsWith('.json') || entry.name.endsWith('.jsonc'))) {
+      const file = await d.getFileHandle(entry.name);
+      const fh = await file.getFile();
+      const text = await fh.text();
+      const clean = entry.name.endsWith('.jsonc') ? stripJsonComments(text) : text;
+      const obj = JSON.parse(clean);
+      out[obj.id || entry.name.replace(/\.(jsonc|json)$/,'')] = obj;
+    }
+  }
+  return out;
+}
+
+/* ============================================================================
+   TEIL 6 — DEMO-ORDNER INITIALISIEREN (mit KOMMENTIERTEN JSONC-FILES)
+   ----------------------------------------------------------------------------
+   Wir schreiben world.jsonc, locations/*.jsonc, items/*.jsonc, actors/*.jsonc
+   mit ausführlichen Kommentaren, damit sofort klar ist, was jede Zeile macht.
+============================================================================ */
+
+/** Hilfsfunktion: erzeugt kommentierten JSONC-Text aus einem Objekt und Kommentar-Header */
+function toJSONCWithComments(headerLines, obj) {
+  // JSON-String (ohne Kommentare)
+  const json = pretty(obj);
+  // Wir fügen einen Kommentar-Header und Abschnittskommentare hinzu.
+  // (Zeilenweise kommentieren „jede Zeile“ ist sehr schwer automatisch sinnvoll;
+  // stattdessen werden Schlüsselblöcke ausführlich dokumentiert.)
+  const header = headerLines.map(l => `// ${l}`).join("\n");
+  return `${header}\n${json}\n`;
+}
+
+/** Speziell kommentierte JSONC für die Demo erstellen */
+function demoWorldJSONC(){
+  const header = [
+    "world.jsonc – globale Metadaten & Startzustand",
+    "- id/title: Name der Welt",
+    "- startLocation: ID der Location, in der das Spiel startet",
+    "- globals: globale Variablen (Zeit, Wetter, Schwierigkeitsgrad ...)",
+    "- flags: globale Schalter (Errungenschaften, Gate-States, ...)"
+  ];
+  return toJSONCWithComments(header, DUMMY.world);
+}
+function demoLocationJSONC(loc){
+  const header = [
+    `locations/${loc.id}.jsonc – ein Ort (Knoten im Graph)`,
+    "- id/name/tags: Identifikation & Kategorisierung",
+    "- locals: lokale Variablen der Location (z. B. visits, Licht, Türen)",
+    "- items/actors: Objekte und Figuren, die HIER liegen/stehen",
+    "- exits: ausgehende Kanten. Jede Kante kann requirements (Bedingungen) & onTraverse (Effekte) haben",
+    "- events: Hooks (onEnter, onFirstEnter, onTick ...), bestehen aus Effects",
+    "- description: Regelblöcke mit optionalen conditions; erster passender Block gewinnt",
+    "- actions: Spezielle Aktionen am Ort (z. B. Truhe öffnen), mit conditions/costs/effects/successText"
+  ];
+  return toJSONCWithComments(header, loc);
+}
+function demoItemJSONC(item){
+  const header = [
+    `items/${item.id}.jsonc – ein Gegenstand`,
+    "- name/tags/description: Anzeigename, Kategorisierung, Beschreibung",
+    "- actions[]: Interaktionen mit dem Gegenstand (im Inventar). Jede Action hat:",
+    "  • id/verb/label – interne ID, Verb (z. B. 'benutzen'), Button-Text",
+    "  • conditions – WANN der Button aktiv ist (siehe Condition-Schema unten)",
+    "  • costs – optionale Kosten (hp/mana/stamina/time)",
+    "  • effects – was passiert (heal/damage/give_item/remove_item/set/inc/... )",
+    "  • successText – kurzer Feedback-Text",
+    "- Beispiel (Apfel): nur benutzbar, wenn player.stats.hp < player.stats.maxHp",
+    "- Condition-Schema:",
+    "  { left:'player.stats.hp', op:'<', right:{ path:'player.stats.maxHp' } }",
+    "  { left:'world.globals.weather', op:'==', right:'regen' }",
+    "  Logik: { all:[...] }, { any:[...] }, { not:{...} }"
+  ];
+  return toJSONCWithComments(header, item);
+}
+function demoActorJSONC(actor){
+  const header = [
+    `actors/${actor.id}.jsonc – ein NPC/Monster`,
+    "- friendly: false = feindlich, true = freundlich",
+    "- stats: hp/attack/defense etc.",
+    "- loot[]: Item-IDs, die nach Tod droppen können"
+  ];
+  return toJSONCWithComments(header, actor);
+}
+
+/** Schreibt den Demo-Ordner mit kommentierten JSONC-Dateien */
+async function writeDemoToFolder(handle){
+  await ensureDir(handle, "locations");
+  await ensureDir(handle, "items");
+  await ensureDir(handle, "actors");
+  await writeText(handle, "world.jsonc", demoWorldJSONC());
+  await writeJson(handle, "player.json", DUMMY.player); // Spielerzustand ohne Kommentare (speichernd)
+  for (const l of DUMMY.locations) await writeText(handle, `locations/${l.id}.jsonc`, demoLocationJSONC(l));
+  const itemsAll = [...DUMMY.items, ...(DUMMY.extraItems||[])];
+  for (const it of itemsAll) await writeText(handle, `items/${it.id}.jsonc`, demoItemJSONC(it));
+  for (const ac of DUMMY.actors) await writeText(handle, `actors/${ac.id}.jsonc`, demoActorJSONC(ac));
+}
+
+/* ============================================================================
+   TEIL 7 — INITIALISIEREN (Demo im Speicher ODER Ordner)
+============================================================================ */
+async function initFromDummy(){
+  // Definitionsdaten (Engine.data) aufbauen
+  Engine.data.world = clone(DUMMY.world);
+  Engine.data.locById = Object.fromEntries(DUMMY.locations.map(l=>[l.id, clone(l)]));
+  const itemsAll = [...DUMMY.items, ...(DUMMY.extraItems||[])];
+  Engine.data.itemById = Object.fromEntries(itemsAll.map(i=>[i.id, clone(i)]));
+  Engine.data.actorById = Object.fromEntries(DUMMY.actors.map(a=>[a.id, clone(a)]));
+
+  // Spielzustand (Engine.state)
+  Engine.state.world  = { id:DUMMY.world.id, title:DUMMY.world.title, globals:clone(DUMMY.world.globals), flags:[] };
+  Engine.state.player = clone(DUMMY.player);
+  Engine.state.currentLocationId = DUMMY.world.startLocation;
+
+  // Betrete Start-Location und rendere UI
+  enterLocation(Engine.state.currentLocationId);
+  renderAll();
+}
+
+async function initFromFolder(handle){
+  Engine.folderHandle = handle;
+  document.getElementById("folderInfo").textContent = `Ordner: ${(handle.name||'ausgewählt')}`;
+
+  // Falls kein world.json/jsonc → Demo-Struktur erzeugen (kommentiert)
+  const hasWorldJson  = await fileExists(handle, "world.json");
+  const hasWorldJsonc = await fileExists(handle, "world.jsonc");
+  if (!hasWorldJson && !hasWorldJsonc) {
+    const ok = confirm("Der Ordner ist leer oder unvollständig. Mit kommentierter Demo (JSONC) initialisieren?");
+    if (ok) await writeDemoToFolder(handle);
+  }
+
+  // Welt lesen (jsonc bevorzugt, sonst json)
+  const worldPath = (await fileExists(handle, "world.jsonc")) ? "world.jsonc" : "world.json";
+  const world = await readAnyJson(handle, worldPath);
+
+  // Locations / Items / Actors laden (jsonc & json)
+  const locations = await readAll(handle, "locations");
+  const items     = await readAll(handle, "items");
+  const actors    = await readAll(handle, "actors");
+
+  // Definitionsdaten setzen
+  Engine.data.world  = world;
+  Engine.data.locById = locations;
+  Engine.data.itemById = items;
+  Engine.data.actorById = actors;
+
+  // Start-Location absichern
+  if (!Engine.data.locById[world.startLocation]) {
+    world.startLocation = Object.keys(Engine.data.locById)[0];
+  }
+
+  // Spielerzustand
+  let player = null;
+  if (await fileExists(handle, "player.json")) player = await readAnyJson(handle, "player.json");
+  else { player = clone(DUMMY.player); await writeJson(handle, "player.json", player); }
+
+  Engine.state.world  = { id:world.id, title:world.title, globals:clone(world.globals), flags:world.flags||[] };
+  Engine.state.player = player;
+  Engine.state.currentLocationId = world.startLocation;
+
+  enterLocation(Engine.state.currentLocationId);
+  renderAll();
+}
+
+/* ============================================================================
+   TEIL 8 — CONDITIONS (NEUES SCHEMA) & DEBUG-ERKLÄRER
+============================================================================ */
+
+/** „has“ Operator für Arrays/Objekt-Maps */
+function hasOp(container, value){
+  if (Array.isArray(container)) return container.includes(value);
+  if (typeof container==='object' && container) return !!container[value];
+  return false;
+}
+
+/** Pfad aus Kontext lesen (z. B. "player.stats.hp") */
+function getFromCtx(ctx, path){
+  const parts = path.split('.');
+  let cur = ctx;
+  for (const p of parts) { if (cur==null) return undefined; cur = cur[p]; }
+  return cur;
+}
+
+/** Condition prüfen – unterstützt:
+ *  - Logikcontainer {all:[]}, {any:[]}, {not:{...}}
+ *  - Prädikate {left, op, right} wobei right literal ODER {path:"..."} sein kann
+ */
+function checkCond(cond, ctx) {
+  if (!cond) return true;
+  if (cond.all) return cond.all.every(c => checkCond(c, ctx));
+  if (cond.any) return cond.any.some(c => checkCond(c, ctx));
+  if (cond.not) return !checkCond(cond.not, ctx);
+
+  const left  = cond.left ? getFromCtx(ctx, cond.left) : undefined;
+  const right = (cond.right && typeof cond.right === "object" && "path" in cond.right)
+                  ? getFromCtx(ctx, cond.right.path)
+                  : cond.right;
+
+  switch (cond.op) {
+    case "==": return left === right;
+    case "!=": return left !== right;
+    case ">":  return Number(left) >  Number(right);
+    case ">=": return Number(left) >= Number(right);
+    case "<":  return Number(left) <  Number(right);
+    case "<=": return Number(left) <= Number(right);
+    case "has":     return hasOp(left, right);
+    case "not_has": return !hasOp(left, right);
+    case "in":      return Array.isArray(right) ? right.includes(left) : false;
+    case "not_in":  return Array.isArray(right) ? !right.includes(left) : true;
+    default:        return !!left; // Fallback: „existiert“
+  }
+}
+
+/** Für Debug-Ausgaben menschlich lesbar machen */
+function condToString(cond){
+  if (cond.all) return "(ALL) " + cond.all.map(condToString).join(" AND ");
+  if (cond.any) return "(ANY) " + cond.any.map(condToString).join(" OR ");
+  if (cond.not) return "(NOT " + condToString(cond.not) + ")";
+  const rhs = (cond.right && typeof cond.right==="object" && "path" in cond.right)
+              ? `${cond.right.path} (Pfad)`
+              : JSON.stringify(cond.right);
+  return `${cond.left||'(value)'} ${cond.op||'exists'} ${rhs||''}`;
+}
+function explainCond(cond, ctx){
+  if (!cond) return { ok:true, msg:"(keine Bedingung)" };
+  if (cond.all){ const parts = cond.all.map(c=>explainCond(c,ctx)); const ok = parts.every(p=>p.ok); return { ok, msg:`ALL: [${parts.map(p=>p.msg).join("; ")}]` }; }
+  if (cond.any){ const parts = cond.any.map(c=>explainCond(c,ctx)); const ok = parts.some(p=>p.ok); return { ok, msg:`ANY: [${parts.map(p=>p.msg).join("; ")}]` }; }
+  if (cond.not){ const inner = explainCond(cond.not, ctx); return { ok: !inner.ok, msg:`NOT(${inner.msg})` }; }
+  const left  = cond.left ? getFromCtx(ctx, cond.left) : undefined;
+  const right = (cond.right && typeof cond.right==="object" && "path" in cond.right)
+                  ? getFromCtx(ctx, cond.right.path)
+                  : cond.right;
+  const ok = checkCond(cond, ctx);
+  const rhsLabel = (cond.right && typeof cond.right==="object" && "path" in cond.right)
+                   ? `${cond.right.path} → ${JSON.stringify(right)}`
+                   : JSON.stringify(right);
+  return { ok, msg:`${cond.left||'(value)'} ${cond.op||'exists'} ${rhsLabel}  | aktuell: ${JSON.stringify(left)}` };
+}
+function explainConditions(conds){
+  if (!conds || !conds.length){ logMsg("[DEBUG] Keine Bedingungen.", "warn"); return; }
+  const ctx = buildCtx();
+  logMsg("[DEBUG] Bedingungen:", "warn");
+  for (const c of conds){
+    const res = explainCond(c, ctx);
+    logMsg(` – ${res.ok ? "OK" : "FAIL"} :: ${res.msg}`, res.ok ? "ok" : "bad");
+  }
+}
+
+/* ============================================================================
+   TEIL 9 — ENGINE-HILFEN: STATE/LOOKUP, PATH-RESOLVE, EFFEKTE, KAMPF
+============================================================================ */
+
+/** Aktueller Location-Datensatz (Definitionsdaten) */
+function curLoc(){ return Engine.data.locById[Engine.state.currentLocationId]; }
+function itemById(id){ return Engine.data.itemById[id]; }
+function actorById(id){ return Engine.data.actorById[id]; }
+
+/** Kontext für Conditions: world/player/current (locals/items/actors) */
+function buildCtx(){
+  const loc = curLoc();
+  return {
+    world: Engine.state.world,
+    player: Engine.state.player,
+    current: { id: Engine.state.currentLocationId, locals: loc.locals || {}, items: loc.items || [], actors: loc.actors || [] }
+  };
+}
+
+/** Effekte setzen/inkrementieren mit „Pfad“-Auflösung (world.*, player.*, current.locals.*) */
+function resolveTarget(path){
+  const loc = curLoc();
+  if (path.startsWith("current.locals.")) { return { obj: loc, key: path.slice("current.".length) }; } // speichere unter loc.locals.*
+  if (path === "current.items")  return { obj: loc, key:"items"  };
+  if (path === "current.actors") return { obj: loc, key:"actors" };
+  if (path.startsWith("player.")) return { obj: Engine.state, key: path };
+  if (path.startsWith("world."))  return { obj: Engine.state, key: path };
+  return { obj: Engine.state, key: path };
+}
+function getByPath(root, dotted){
+  const parts = dotted.split('.'); let cur = root;
+  for (const p of parts){ if (cur==null) return undefined; cur = cur[p]; }
+  return cur;
+}
+function setByPath(root, dotted, val){
+  const parts = dotted.split('.'); let cur = root;
+  for (let i=0;i<parts.length-1;i++){ if (cur[parts[i]]==null) cur[parts[i]]={}; cur = cur[parts[i]]; }
+  cur[parts[parts.length-1]] = val;
+}
+function incByPath(root, dotted, amt){
+  const v = Number(getByPath(root, dotted) || 0) + (amt||1);
+  setByPath(root, dotted, v);
+}
+
+/** Effekte anwenden (set/inc/toggle etc.) */
+function applyEffects(effects){
+  const s = Engine.state;
+  const loc = curLoc();
+
+  for (const e of (effects||[])) {
+    switch (e.kind) {
+      case "message": logMsg(e.text||""); break;
+
+      case "set": {
+        // set path=value (Pfad kann world.*, player.* oder current.locals.* sein)
+        const t = resolveTarget(e.path);
+        if (t.key.startsWith("world.") || t.key.startsWith("player.")) setByPath(t.obj, t.key, e.value);
+        else if (t.key.startsWith("locals.")) setByPath(t.obj, "locals."+t.key.slice(7), e.value);
+        else setByPath(t.obj, t.key, e.value);
+        break;
+      }
+      case "inc": {
+        const t = resolveTarget(e.path);
+        if (t.key.startsWith("world.") || t.key.startsWith("player.")) incByPath(t.obj, t.key, e.amount||1);
+        else if (t.key.startsWith("locals.")) incByPath(t.obj, "locals."+t.key.slice(7), e.amount||1);
+        else incByPath(t.obj, t.key, e.amount||1);
+        break;
+      }
+      case "dec": {
+        const t = resolveTarget(e.path);
+        const amt = -(e.amount||1);
+        if (t.key.startsWith("world.") || t.key.startsWith("player.")) incByPath(t.obj, t.key, amt);
+        else if (t.key.startsWith("locals.")) incByPath(t.obj, "locals."+t.key.slice(7), amt);
+        else incByPath(t.obj, t.key, amt);
+        break;
+      }
+      case "toggle": {
+        const t = resolveTarget(e.path);
+        const cur = getByPath(t.obj, t.key);
+        setByPath(t.obj, t.key, !cur);
+        break;
+      }
+
+      case "flag": (s.world.flags ||= []).push(e.flag); break;
+      case "unflag": s.world.flags = (s.world.flags||[]).filter(f=>f!==e.flag); break;
+
+      case "give_item": (s.player.inventory ||= []).push(e.itemId); break;
+      case "remove_item": s.player.inventory = (s.player.inventory||[]).filter(id=>id!==e.itemId); break;
+      case "remove_item_here": loc.items = (loc.items||[]).filter(id=>id!==e.itemId); break;
+
+      case "move_item": {
+        const iid = e.itemId; const from = e.from||"current"; const to = e.to||"player";
+        const take = (where) => {
+          if (where==="player") { const i=s.player.inventory.indexOf(iid); if (i>=0){ s.player.inventory.splice(i,1); return true; } }
+          else if (where==="current") { const i=(loc.items||[]).indexOf(iid); if (i>=0){ loc.items.splice(i,1); return true; } }
+          return false;
+        };
+        const give = (where) => {
+          if (where==="player") (s.player.inventory ||= []).push(iid);
+          else if (where==="current") (loc.items ||= []).push(iid);
+        };
+        if (take(from)) give(to);
+        break;
+      }
+
+      case "heal": {
+        const cur = s.player.stats.hp, max = s.player.stats.maxHp;
+        s.player.stats.hp = Math.min(max, cur + (e.amount||0));
+        logMsg(`(+${e.amount} HP)`, "ok");
+        break;
+      }
+      case "damage": {
+        s.player.stats.hp = Math.max(0, s.player.stats.hp - (e.amount||0));
+        logMsg(`(-${e.amount} HP)`, "bad");
+        if (s.player.stats.hp<=0){ logMsg("Du bist bewusstlos…", "bad"); }
+        break;
+      }
+
+      case "spawn_actor": { if (!loc.actors) loc.actors=[]; if (!loc.actors.includes(e.actorId)) loc.actors.push(e.actorId); break; }
+      case "despawn_actor": { if (loc.actors) loc.actors = loc.actors.filter(id=>id!==e.actorId); break; }
+
+      case "move_player": { enterLocation(e.locationId); break; }
+
+      case "random": { const chosen = rngPick(e.choices || [], e.weights || null); applyEffects([chosen].flat()); break; }
+
+      case "attack": { doAttack(e.actorId); break; }
+
+      default:
+        console.warn("Unbekannter Effekt", e);
+        logMsg(`[DEBUG] Unbekannter Effekt: ${e.kind}`, "warn");
+    }
+  }
+}
+
+/** Kampf – einfacher Austausch Spieler <-> Actor */
+function doAttack(actorId){
+  const s = Engine.state;
+  const loc = curLoc();
+  if (!loc.actors || !loc.actors.includes(actorId)) { logMsg("Ziel ist nicht hier.", "warn"); return; }
+  const actor = actorById(actorId);
+  if (!actor) { logMsg("Unbekanntes Ziel.", "warn"); return; }
+
+  // Spieler greift an
+  const atk = 2; const def = actor.stats.defense||0;
+  const dmg = Math.max(1, atk - def + (Math.random()<0.3?1:0));
+  actor.stats.hp = Math.max(0, actor.stats.hp - dmg);
+  logMsg(`Du triffst ${actor.name} für ${dmg} Schaden.`, "ok");
+
+  // Gegner besiegt?
+  if (actor.stats.hp<=0){
+    logMsg(`${actor.name} zerfällt zu Staub.`, "ok");
+    if (actor.loot && actor.loot.length){
+      for (const iid of actor.loot){
+        if (!Engine.data.itemById[iid]) {
+          const extra = (DUMMY.extraItems||[]).find(x=>x.id===iid);
+          if (extra) Engine.data.itemById[iid] = clone(extra);
+        }
+        (loc.items ||= []).push(iid);
+      }
+    }
+    loc.actors = (loc.actors||[]).filter(id=>id!==actorId);
+    return;
+  }
+
+  // Gegner kontert
+  const eAtk = actor.stats.attack||1;
+  const pDef = 0;
+  const eDmg = Math.max(1, eAtk - pDef + (Math.random()<0.2?1:0));
+  s.player.stats.hp = Math.max(0, s.player.stats.hp - eDmg);
+  logMsg(`${actor.name} trifft dich für ${eDmg} Schaden.`, "bad");
+  if (s.player.stats.hp<=0){ logMsg("Du gehst zu Boden. (Neu starten?)", "bad"); }
+}
+
+/* ============================================================================
+   TEIL 10 — EINGABE-/AUSGABEFLUSS: LOCATION BETRETEN, AKTIONEN, RENDER
+============================================================================ */
+
+/** Location betreten (Events auslösen) */
+function enterLocation(id){
+  Engine.state.currentLocationId = id;
+  const loc = curLoc();
+  // onEnter: z. B. visits erhöhen
+  if (loc.events?.onEnter) applyEffects(loc.events.onEnter);
+  // onFirstEnter: nach onEnter prüfen, ob visits==1
+  if ((loc.locals?.visits||0)===1 && loc.events?.onFirstEnter) applyEffects(loc.events.onFirstEnter);
+  logMsg(`→ ${loc.name}`, "ok");
+}
+
+/** Alle möglichen Aktionen ermitteln (Location-Spezial, Boden-Items, Inventar-Item-Aktionen, Kampf) */
+function gatherActions(loc, s){
+  const out = [];
+
+  // 1) Lokale Spezialaktionen der Location (aus dem JSON)
+  for (const a of (loc.actions||[])) out.push({
+    id: a.id, verb: a.verb, name: a.label || a.verb || a.id,
+    conditions: a.conditions || [], costs: a.costs || [], effects: a.effects || [], successText: a.successText
+  });
+
+  // 2) Items am Boden → „Nehmen“
+  for (const iid of (loc.items||[])) {
+    const it = itemById(iid);
+    out.push({
+      id:`pickup_${iid}`, verb:"nehmen", name:`Nehmen: ${it?.name||iid}`,
+      conditions:[], costs:[],
+      effects:[ {kind:"give_item", itemId:iid}, {kind:"remove_item_here", itemId:iid}, {kind:"message", text:`Du nimmst ${it?.name||iid}.`} ],
+      successText:`Du nimmst ${it?.name||iid}.`
+    });
+  }
+
+  // 3) Inventar-Items → Aktionen aus items[].actions[]
+  for (const iid of (s.player.inventory||[])) {
+    const it = itemById(iid);
+    if (it?.actions?.length) {
+      for (const act of it.actions) {
+        out.push({
+          id:`item_${iid}_${act.id||'use'}`,
+          verb: act.verb || "benutzen",
+          name: act.label || `Benutzen: ${it.name}`,
+          conditions: act.conditions || [],
+          costs: act.costs || [],
+          effects: act.effects || [],
+          successText: act.successText
+        });
+      }
+    }
+  }
+
+  // 4) Kampf: Standard „Angriff“-Aktionen gegen feindliche Actors
+  for (const aid of (loc.actors||[])) {
+    const ac = actorById(aid);
+    if (ac && ac.friendly===false) {
+      out.push({
+        id:`attack_${aid}`, verb:"angriff", name:`Angriff: ${ac.name}`,
+        conditions:[], costs:[{kind:"stamina", amount:1}], effects:[{kind:"attack", actorId:aid}],
+        successText:`Du greifst ${ac.name} an.`
+      });
+    }
+  }
+  return out;
+}
+
+/** Kosten abbuchen */
+function applyCosts(costs){
+  const p = Engine.state.player;
+  for (const c of (costs||[])) {
+    if (c.kind==="stamina") p.stats.stamina = Math.max(0, (p.stats.stamina||0) - (c.amount||0));
+    if (c.kind==="mana")    p.stats.mana = Math.max(0, (p.stats.mana||0) - (c.amount||0));
+    if (c.kind==="hp")      p.stats.hp = Math.max(0, p.stats.hp - (c.amount||0));
+    if (c.kind==="time")    Engine.state.world.globals.time += (c.amount||1);
+  }
+}
+
+/** Eine gewählte Aktion ausführen (inkl. Debug-Begründungen) */
+function handleAction(action){
+  const ctx = buildCtx();
+  const conds = action.conditions || [];
+  const ok = conds.every(c=>checkCond(c, ctx));
+  if (!ok){
+    logMsg("Aktion fehlgeschlagen.", "warn");
+    if (Engine.debug){
+      logMsg(`[DEBUG] Aktion blockiert: ${action.name||action.verb||action.id}`, "warn");
+      explainConditions(conds);
+    }
+    return;
+  }
+  if (action.costs) applyCosts(action.costs);
+  if (action.effects) applyEffects(action.effects);
+  if (action.successText) logMsg(action.successText);
+  if (Engine.debug){
+    logMsg(`[DEBUG] Aktion erfolgreich: ${action.name||action.verb||action.id}`, "ok");
+    if (conds.length) explainConditions(conds);
+  }
+  renderAll();
+}
+
+/* ============================================================================
+   TEIL 11 — RENDERING DER UI (Exits/Aktionen/Inventar/Status)
+============================================================================ */
+
+/** Beschreibung: wählt ersten passenden Block (höchste priority zuerst) */
+function renderDescription(location, state){
+  const helpers = {
+    items_here(){ const names=(location.items||[]).map(id=>itemById(id)?.name||id); return fmtList(names); },
+    actor_names_here(){ const names=(location.actors||[]).map(id=>actorById(id)?.name||id); return fmtList(names); },
+    visit_count(){ return location.locals?.visits ?? 0; }
+  };
+  const blocks=[...(location.description||[])].sort((a,b)=>(b.priority||0)-(a.priority||0));
+  const ctx = buildCtx();
+  let tpl = "";
+  for(const b of blocks){ if(!b.conditions || b.conditions.every(c=>checkCond(c,ctx))){ tpl=b.template; break; } }
+  if(!tpl) tpl = location.name;
+  return tpl.replace(/\{\{(\w+)\}\}/g,(_,k)=> (helpers[k]?helpers[k](): getFromCtx(ctx,k) ?? ""));
+}
+
+/** Vollständige UI neu zeichnen */
+function renderAll(){
+  tryRun(()=>{
+    const s = Engine.state;
+    const loc = curLoc();
+
+    // Sidebar-Status
+    document.getElementById("hp").textContent   = `${s.player.stats.hp}/${s.player.stats.maxHp}`;
+    document.getElementById("st").textContent   = s.player.stats.stamina ?? 0;
+    document.getElementById("mp").textContent   = s.player.stats.mana ?? 0;
+    document.getElementById("time").textContent = s.world.globals.time;
+    document.getElementById("weather").textContent = s.world.globals.weather;
+    document.getElementById("tod").textContent  = s.world.globals.timeOfDay;
+    document.getElementById("loc").textContent  = loc.name;
+    document.getElementById("vis").textContent  = loc.locals?.visits ?? 0;
+
+    // Beschreibung
+    document.getElementById("desc").textContent = renderDescription(loc, s);
+
+    // Exits rendern
+    const exitsEl = document.getElementById("exits"); exitsEl.innerHTML = "";
+    for (const edge of (loc.exits||[])) {
+      const ok = !edge.requirements || edge.requirements.every(c=>checkCond(c, buildCtx()));
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.textContent = edge.label || `→ ${edge.to}`;
+      b.disabled = !ok;
+      b.onclick = () => {
+        if (b.disabled && Engine.debug) {
+          logMsg(`[DEBUG] Exit blockiert: ${b.textContent}`, "warn");
+          explainConditions(edge.requirements||[]);
+        } else {
+          moveTo(edge);
+        }
+      };
+      if (Engine.debug && edge.requirements?.length){
+        b.title = "Bedingungen: " + edge.requirements.map(condToString).join(" AND ");
+      }
+      exitsEl.appendChild(b);
+    }
+    if (!loc.exits || loc.exits.length===0){
+      const span = document.createElement("span");
+      span.className = "muted small";
+      span.textContent = "Keine Ausgänge.";
+      exitsEl.appendChild(span);
+    }
+
+    // Aktionen rendern
+    const actEl = document.getElementById("actions"); actEl.innerHTML="";
+    const actions = gatherActions(loc, s);
+    for (const a of actions) {
+      const ok = !a.conditions || a.conditions.every(c=>checkCond(c, buildCtx()));
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.textContent = a.name || a.verb || a.id;
+      b.disabled = !ok;
+      b.onclick = () => {
+        if (b.disabled && Engine.debug) {
+          logMsg(`[DEBUG] Aktion blockiert: ${b.textContent}`, "warn");
+          explainConditions(a.conditions||[]);
+        } else {
+          handleAction(a);
+        }
+      };
+      if (Engine.debug && a.conditions?.length){
+        b.title = "Bedingungen: " + a.conditions.map(condToString).join(" AND ");
+      }
+      actEl.appendChild(b);
+    }
+    if (actions.length===0){
+      const span = document.createElement("span");
+      span.className = "muted small";
+      span.textContent = "Keine Aktionen verfügbar.";
+      actEl.appendChild(span);
+    }
+
+    // Inventar rendern (Klick = ablegen)
+    const invEl = document.getElementById("inv"); invEl.innerHTML="";
+    for (const iid of s.player.inventory) {
+      const it = itemById(iid);
+      const span = document.createElement("span");
+      span.className = "pill";
+      span.textContent = it?.name || iid;
+      span.title = "Klicken zum Ablegen";
+      span.onclick = () => dropFromInventory(iid);
+      invEl.appendChild(span);
+    }
+    if ((s.player.inventory||[]).length===0){
+      const span = document.createElement("span");
+      span.className = "muted small";
+      span.textContent = "Inventar leer.";
+      invEl.appendChild(span);
+    }
+  });
+}
+
+/* ============================================================================
+   TEIL 12 — PARSER (Textbefehle) & INVENTAR-ABLEGEN
+============================================================================ */
+function runCommand(txt){
+  const t = txt.trim().toLowerCase();
+  if (!t) return;
+  const loc = curLoc();
+
+  // "nimm X"
+  let m = t.match(/^nimm (.+)$/);
+  if (m) {
+    const name = m[1];
+    const entry = (loc.items||[]).find(id => (itemById(id)?.name||id).toLowerCase().includes(name));
+    if (!entry) { logMsg("Hier gibt's das nicht.", "warn"); return; }
+    handleAction({
+      id:`pickup_${entry}`, verb:"nehmen", name:`Nehmen: ${itemById(entry)?.name||entry}`,
+      effects:[ {kind:"give_item", itemId:entry}, {kind:"remove_item_here", itemId:entry}, {kind:"message", text:`Du nimmst ${itemById(entry)?.name||entry}.`} ],
+      successText:`Du nimmst ${itemById(entry)?.name||entry}.`
+    });
+    return;
+  }
+
+  // "benutze X"
+  m = t.match(/^benutze (.+)$/);
+  if (m) {
+    const name = m[1];
+    const iid = (Engine.state.player.inventory||[]).find(id => (itemById(id)?.name||id).toLowerCase().includes(name));
+    if (!iid) { logMsg("Das hast du nicht.", "warn"); return; }
+    const it = itemById(iid);
+    const firstAction = (it?.actions||[])[0];
+    if (!firstAction) { logMsg("Das kann man nicht benutzen.", "warn"); return; }
+    handleAction({
+      id:`item_${iid}_${firstAction.id||'use'}`, verb:firstAction.verb||"benutzen", name:firstAction.label||`Benutzen: ${it.name}`,
+      conditions:firstAction.conditions||[], costs:firstAction.costs||[], effects:firstAction.effects||[], successText:firstAction.successText
+    });
+    return;
+  }
+
+  // "angriff X"
+  m = t.match(/^(angreif|angriff|angreifen) (.+)$/);
+  if (m) {
+    const name = m[2];
+    const aid = (loc.actors||[]).find(id => (actorById(id)?.name||id).toLowerCase().includes(name));
+    if (!aid) { logMsg("Ziel nicht gefunden.", "warn"); return; }
+    handleAction({ id:`attack_${aid}`, verb:"angriff", name:`Angriff`, costs:[{kind:"stamina", amount:1}], effects:[{kind:"attack", actorId:aid}], successText:`Du greifst an.` });
+    return;
+  }
+
+  // "gehe X"
+  m = t.match(/^(gehe|geh|go)\s+(.+)$/);
+  if (m) {
+    const where = m[2];
+    const edge = (loc.exits||[]).find(e => (e.label||e.to).toLowerCase().includes(where));
+    if (!edge) { logMsg("Dorthin geht es nicht.", "warn"); return; }
+    moveTo(edge); return;
+  }
+
+  logMsg("Unbekannter Befehl.", "warn");
+}
+
+/** Inventar-Item ablegen (landet in aktueller Location) */
+function dropFromInventory(itemId){
+  const it = itemById(itemId);
+  const name = it?.name || itemId;
+  if (!confirm(`Möchtest du „${name}“ hier ablegen?`)) return;
+  const inv = Engine.state.player.inventory;
+  const idx = inv.indexOf(itemId);
+  if (idx>=0) inv.splice(idx,1);
+  const loc = curLoc();
+  (loc.items ||= []).push(itemId);
+  logMsg(`Du legst ${name} ab.`, "ok");
+  renderAll();
+}
+
+/* ============================================================================
+   TEIL 13 — BEWEGUNG, DEBUG-TOGGLE, SPEICHERN
+============================================================================ */
+
+function moveTo(edge){
+  const ctx = buildCtx();
+  if (edge.requirements && !edge.requirements.every(c=>checkCond(c, ctx))) {
+    logMsg("Du kannst dort noch nicht hin.", "warn");
+    if (Engine.debug) explainConditions(edge.requirements);
+    return;
+  }
+  if (edge.onTraverse) applyEffects(edge.onTraverse);
+  enterLocation(edge.to);
+  renderAll();
+}
+
+document.getElementById("btnOpen").onclick = async () => {
+  if (!window.showDirectoryPicker) {
+    alert("Dein Browser unterstützt noch keinen Ordnerzugriff (File System Access API). Bitte Chrome/Edge nutzen.");
+    return;
+  }
+  try { const handle = await window.showDirectoryPicker({ mode:"readwrite" }); await initFromFolder(handle); }
+  catch (e) { console.warn(e); }
+};
+document.getElementById("btnSave").onclick = async () => {
+  if (!Engine.folderHandle) { alert("Kein Ordner gewählt. Öffne zuerst einen Ordner."); return; }
+  await saveAllToFolder(); logMsg("Gespeichert.", "ok");
+};
+document.getElementById("btnReset").onclick = async () => {
+  if (Engine.folderHandle) await initFromFolder(Engine.folderHandle);
+  else await initFromDummy();
+  document.getElementById("log").innerHTML = "";
+};
+document.getElementById("btnCmd").onclick = () => {
+  const inp = document.getElementById("cmd");
+  runCommand(inp.value); inp.value = ""; renderAll();
+};
+document.getElementById("cmd").addEventListener("keydown", (e)=>{ if (e.key==="Enter") document.getElementById("btnCmd").click(); });
+document.getElementById("chkDebug").addEventListener("change", (e)=>{ Engine.debug = e.target.checked; logMsg(`Debug ist ${Engine.debug?"AN":"AUS"}.`,"warn"); });
+
+/** Speichern: wir respektieren das bestehende Format (.jsonc oder .json) pro Datei.
+ *  - world: in der Demo ist es .jsonc → wir überschreiben als JSONC (ohne Kommentare),
+ *    weil Kommentare rekonstruieren ist schwierig; für die initiale Dokumentation reicht die Erst-Schreibung.
+ *  - player: JSON (mutable Spielstand)
+ *  - locations/items/actors: Format wie im Ordner vorhanden, sonst JSON.
+ */
+async function saveAllToFolder(){
+  const h = Engine.folderHandle;
+  // Welt (wenn es world.jsonc gibt → als JSONC-Text; sonst JSON)
+  const hasWorldJsonc = await fileExists(h, "world.jsonc");
+  const worldObj = {
+    id: Engine.data.world.id,
+    title: Engine.data.world.title,
+    startLocation: Engine.state.currentLocationId,
+    globals: Engine.state.world.globals,
+    flags: Engine.state.world.flags || []
+  };
+  if (hasWorldJsonc) await writeText(h, "world.jsonc", pretty(worldObj));
+  else               await writeJson(h, "world.json",  worldObj);
+
+  // player.json
+  await writeJson(h, "player.json", Engine.state.player);
+
+  // Locations
+  const locDir = await ensureDir(h, "locations");
+  for await (const entry of locDir.values()) {
+    if (entry.kind==='file' && (entry.name.endsWith('.json') || entry.name.endsWith('.jsonc'))) {
+      const id = entry.name.replace(/\.(jsonc|json)$/,'');
+      const content = Engine.data.locById[id];
+      if (!content) continue;
+      if (entry.name.endsWith('.jsonc')) await writeText(h, `locations/${entry.name}`, pretty(content));
+      else                               await writeJson(h, `locations/${entry.name}`, content);
+    }
+  }
+
+  // Items
+  const itemDir = await ensureDir(h, "items");
+  for await (const entry of itemDir.values()) {
+    if (entry.kind==='file' && (entry.name.endsWith('.json') || entry.name.endsWith('.jsonc'))) {
+      const id = entry.name.replace(/\.(jsonc|json)$/,'');
+      const content = Engine.data.itemById[id];
+      if (!content) continue;
+      if (entry.name.endsWith('.jsonc')) await writeText(h, `items/${entry.name}`, pretty(content));
+      else                               await writeJson(h, `items/${entry.name}`, content);
+    }
+  }
+
+  // Actors
+  const actDir = await ensureDir(h, "actors");
+  for await (const entry of actDir.values()) {
+    if (entry.kind==='file' && (entry.name.endsWith('.json') || entry.name.endsWith('.jsonc'))) {
+      const id = entry.name.replace(/\.(jsonc|json)$/,'');
+      const content = Engine.data.actorById[id];
+      if (!content) continue;
+      if (entry.name.endsWith('.jsonc')) await writeText(h, `actors/${entry.name}`, pretty(content));
+      else                               await writeJson(h, `actors/${entry.name}`, content);
+    }
+  }
+}
+
+/* ============================================================================
+   TEIL 14 — START
+============================================================================ */
+tryRun(initFromDummy);
+logMsg("Willkommen in der Krypta von Dovis! Tipp: „öffnen truhe“, „nimm schlüssel“, dann „gehe grabkammer“. Debug einschalten für Erklärungen.", "ok");
+</script>
+</body>
+</html>

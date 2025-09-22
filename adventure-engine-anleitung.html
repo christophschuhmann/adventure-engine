@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Adventure Engine – Ultra-Anleitung (HTML)</title>
+  <meta name="description" content="Eine inspirierende, anfängerfreundliche Einführung in die Adventure Engine: Programm, Algorithmus, Variablen, Bedingungen, JSON-C, Debugging, Actions & Effects – mit viel Erklärung und Beispielen." />
+  <style>
+    /* ===== Grundlayout & Typografie ===== */
+    :root{
+      --bg:#0b0f14; --panel:#0f1621; --ink:#e7f2ff; --muted:#a7b8cc; --acc:#7dd3fc;
+      --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --border:#172235; --link:#93c5fd;
+      --code-bg:#0a111b; --kbd-bg:#111a26; --shadow:0 8px 30px rgba(0,0,0,.25);
+      --maxw: 980px;
+    }
+    @media (prefers-color-scheme: light){
+      :root{ --bg:#f8fafc; --panel:#ffffff; --ink:#0b1220; --muted:#4a596b; --border:#e5e7eb; --code-bg:#f1f5f9; --kbd-bg:#eef2f7; --link:#0b67ff; }
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#0a1018 40%,var(--bg));color:var(--ink);}
+    body{font:16px/1.7 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+    .wrap{max-width:var(--maxw);margin:0 auto;padding:32px 18px;}
+    header{position:sticky;top:0;z-index:2;background:transparent;backdrop-filter:saturate(140%) blur(6px);}
+    h1{font-size:clamp(28px,3.6vw,44px);line-height:1.15;margin:.2em 0 .2em;letter-spacing:.2px}
+    h2{font-size:clamp(21px,2.4vw,28px);margin:1.6em 0 .6em}
+    h3{font-size:clamp(18px,2vw,22px);margin:1.3em 0 .4em}
+    p{margin:.7em 0}
+    .lede{font-size:1.1em;color:var(--muted);max-width:65ch}
+    .toc{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0 28px;box-shadow:var(--shadow)}
+    .toc h2{margin-top:0}
+    .toc a{color:var(--link);text-decoration:none}
+    .toc a:hover{text-decoration:underline}
+    a{color:var(--link)}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px;box-shadow:var(--shadow);margin:22px 0}
+    .muted{color:var(--muted)}
+    .note{border-left:4px solid var(--acc);padding:10px 12px;background:rgba(125,211,252,.08);border-radius:8px;margin:12px 0}
+    .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+    code, pre{font:14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
+    pre{background:var(--code-bg);border:1px solid var(--border);border-radius:12px;padding:14px;overflow:auto}
+    code.inline{background:var(--code-bg);padding:.1em .35em;border-radius:.4em;border:1px solid var(--border)}
+    kbd{background:var(--kbd-bg);border:1px solid var(--border);border-bottom-color:#0003;padding:.12em .5em;border-radius:.4em;font-size:.95em}
+    ul{margin:.4em 0 .8em 1.1em}
+    li{margin:.25em 0}
+    .grid-2{display:grid;grid-template-columns:1fr;gap:14px}
+    @media(min-width:860px){ .grid-2{grid-template-columns:1fr 1fr} }
+    footer{margin:40px 0 20px;color:var(--muted);font-size:.95em}
+    .chip{display:inline-block;border:1px solid var(--border);background:var(--code-bg);color:inherit;border-radius:999px;padding:6px 10px;margin:2px 6px 2px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Adventure Engine – Ultra-Anleitung als HTML</h1>
+      <p class="lede">Diese Seite ist deine liebevoll erklärte Landkarte: vom „Was ist ein Programm?“ über Variablen &amp; Bedingungen bis zur Logik deiner Welt in <code class="inline">JSON-C</code>. Alles ohne Programmierhintergrund – mit alltagsnahen Bildern, klaren Beispielen und einem ordentlichen Schuss Mutmachen.</p>
+    </header>
+
+    <!-- Inhaltsverzeichnis -->
+    <nav class="toc">
+      <h2>Inhaltsverzeichnis</h2>
+      <ol>
+        <li><a href="#kap1">Was ist ein Programm? Algorithmus? Engine?</a></li>
+        <li><a href="#kap2">Variablen &amp; Bedingungen – die Bausteine jeder Logik</a></li>
+        <li><a href="#kap3">Global vs. lokal – wer „gehört“ wem?</a></li>
+        <li><a href="#kap4">Dateistruktur deiner Welt (JSON-C-Ordner)</a></li>
+        <li><a href="#kap5">Wie JSON-C gelesen wird (und warum Kommentare erlaubt sind)</a></li>
+        <li><a href="#kap6">Der Spielzyklus – was bei einem Klick wirklich passiert</a></li>
+        <li><a href="#kap7">Die vier großen Datenobjekte: Welt, Location, Item, Actor</a></li>
+        <li><a href="#kap8">Conditions – die Logiksprache der Adventure Engine</a></li>
+        <li><a href="#kap9">Effects – wenn Dinge wirklich passieren</a></li>
+        <li><a href="#kap10">Aktionen – wo Spielerinteraktion definiert wird</a></li>
+        <li><a href="#kap11">Kochbuch (Rezepte für typische Features)</a></li>
+        <li><a href="#kap12">Namensgebung, Ordnung, Versionierung</a></li>
+        <li><a href="#kap13">Fehlerhilfe (Debuggen &amp; Fallstricke)</a></li>
+        <li><a href="#kap14">Best Practices (Checkliste)</a></li>
+        <li><a href="#kap15">Glossar (alles auf einen Blick)</a></li>
+        <li><a href="#kap16">FAQ (kurz &amp; konkret)</a></li>
+      </ol>
+    </nav>
+
+    <!-- 1 -->
+    <section id="kap1" class="card">
+      <h2>1) Was ist ein Programm? Algorithmus? Engine?</h2>
+      <p>
+        Manchmal wirkt ein Computer wie ein sturer Troll: Er hilft großartig, aber nur, wenn man ihm präzise sagt, was zu tun ist. Ein
+        <strong>Programm</strong> ist genau diese Schritt-für-Schritt-Anleitung – wie ein Kochrezept, das den Ofen vorheizt, Zutaten mischt und die Backzeit kennt.
+        Ein <strong>Algorithmus</strong> ist das Rezept hinter einer Aufgabe: nicht „Kuchen“, sondern „so backst du einen Kuchen“. Die <strong>Engine</strong> ist die
+        Maschine, die alles zuverlässig in Bewegung setzt – wie ein Theater-System, das Vorhang, Licht und Musik im richtigen Moment auslöst.
+        Bei der <em>Adventure Engine</em> heißt das: Du schreibst in verständlichen Textdateien, was es gibt und wie es sich verhält; die Engine sorgt dafür,
+        dass es sich für Spielende wie eine echte Welt anfühlt. Du formst Inhalte und Regeln – die Engine führt sie treu aus.
+      </p>
+      <ul>
+        <li><strong>Programm:</strong> Ausführbare Liste von Anweisungen.</li>
+        <li><strong>Algorithmus:</strong> Allgemeines Verfahren zur Lösung einer Aufgabe.</li>
+        <li><strong>Engine:</strong> Maschine, die Daten einliest, Regeln prüft, Ergebnisse zeigt.</li>
+        <li><strong>Dein Part:</strong> Du änderst <code class="inline">JSON-C</code>-Dateien; die Engine macht daraus ein Abenteuer.</li>
+      </ul>
+    </section>
+
+    <!-- 2 -->
+    <section id="kap2" class="card">
+      <h2>2) Variablen &amp; Bedingungen – die Bausteine jeder Logik</h2>
+      <p>
+        Stell dir <strong>Variablen</strong> wie beschriftete Schubladen vor: In einer liegt die Gesundheit des Spielers, in einer anderen die Tageszeit,
+        in einer dritten, wie oft du einen Raum besucht hast. Eine Variable ist ein Name mit einem Wert dahinter – dieses Gedächtnis macht deine Welt lebendig.
+        <strong>Bedingungen</strong> sind Ja/Nein-Fragen: „Hat der Spieler den Schlüssel?“, „Sind HP kleiner als MaxHP?“, „Ist das Wetter Regen?“.
+        Durch Bedingungen entstehen Konsequenzen: Türen bleiben zu oder gehen auf, Texte wechseln, Aktionen werden aktiv oder grau.
+        Ohne Variablen wäre alles vergessen; ohne Bedingungen wäre alles egal – zusammen formen sie echtes <em>Spielgefühl</em>.
+      </p>
+      <ul>
+        <li>Beispiele Variablen: <code class="inline">player.stats.hp</code> (Zahl), <code class="inline">world.globals.weather</code> (Text).</li>
+        <li>Beispiel Bedingung: <code class="inline">{ "left":"player.inventory","op":"has","right":"schluessel" }</code></li>
+      </ul>
+    </section>
+
+    <!-- 3 -->
+    <section id="kap3" class="card">
+      <h2>3) Global vs. lokal – wer „gehört“ wem?</h2>
+      <p>
+        Denk an eine Schule: Es gibt Regeln, die für <em>alle</em> gelten – das sind <strong>globale</strong> Variablen. Und Dinge, die nur in einem Raum zählen,
+        etwa „Licht aus“ im Filmraum – das sind <strong>lokale</strong> Variablen. In der Adventure Engine heißen globale Dinge
+        <code class="inline">world.*</code> (Wetter, Zeit, Flags) und lokale <code class="inline">current.locals.*</code> (z. B. Licht in diesem Raum, Besuchszähler).
+        Dazu kommt der <strong>Spieler</strong> mit seinen eigenen Werten (<code class="inline">player.*</code>): HP, Stamina, Inventar. Diese Trennung hält dein Denken klar:
+        Was überall gilt, ist global; was nur hier zählt, ist lokal; was dir gehört, steckt beim Spieler. Mit dieser Ordnung bleibt deine Welt wartbar und logisch.
+      </p>
+      <ul>
+        <li><strong>Global:</strong> <code class="inline">world.globals.*</code>, <code class="inline">world.flags</code></li>
+        <li><strong>Lokal:</strong> <code class="inline">current.locals.*</code></li>
+        <li><strong>Spieler:</strong> <code class="inline">player.stats.*</code>, <code class="inline">player.inventory</code></li>
+      </ul>
+    </section>
+
+    <!-- 4 -->
+    <section id="kap4" class="card">
+      <h2>4) Dateistruktur deiner Welt (JSON-C-Ordner)</h2>
+      <p>
+        Eine Welt ist wie ein geordnetes Notizbuch: vorne die Karte, dann die Orte, dann Gegenstände und Figuren, und irgendwo deine aktuellen Notizen.
+        Genau so wirkt die Ordnerstruktur der Adventure Engine. In <code class="inline">world.jsonc</code> vermerkst du Titel, Startort, Wetter – das große Bild.
+        In <code class="inline">locations/</code> beschreibst du Räume und Wege; in <code class="inline">items/</code> deine Gegenstände; in
+        <code class="inline">actors/</code> die Figuren. Und <code class="inline">player.json</code> ist dein laufender Spielstand – die spontane, lebendige Notiz, die sich ständig ändert.
+        Diese Trennung ist simpel und effektiv: definieren, erleben, speichern – ohne Chaos.
+      </p>
+      <pre><code>/dein-abenteuer/
+  world.jsonc
+  player.json
+  /locations/  (eingang.jsonc, halle.jsonc, ...)
+  /items/      (apfel.jsonc, schluessel.jsonc, ...)
+  /actors/     (ratte.jsonc, waechter_skelett.jsonc, ...)</code></pre>
+    </section>
+
+    <!-- 5 -->
+    <section id="kap5" class="card">
+      <h2>5) Wie JSON-C gelesen wird (und warum Kommentare erlaubt sind)</h2>
+      <p>
+        Viele Formate sind wortkarg – <strong>JSON</strong> gehört dazu: keine Kommentare erlaubt. <strong>JSON-C</strong> bricht das Eis: Es ist JSON
+        <em>mit</em> Kommentaren. Damit kannst du neben jede Zeile schreiben, <em>warum</em> du sie so gewählt hast – wie Randnotizen am Heft.
+        Die Adventure Engine entfernt beim Laden nur die Kommentare und behält den Rest ehrlich bei. Für dich heißt das:
+        Du dokumentierst direkt im Material, und wer später reinblickt, fühlt sich an die Hand genommen. Definiere gern alles als
+        <code class="inline">.jsonc</code>; den Spielstand (<code class="inline">player.json</code>) halten wir nüchtern.
+      </p>
+      <div class="note">
+        <strong>Merke:</strong> JSON-C erlaubt <code class="inline">// Kommentar</code> und <code class="inline">/* Blockkommentar */</code>.
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section id="kap6" class="card">
+      <h2>6) Der Spielzyklus – was bei einem Klick wirklich passiert</h2>
+      <p>
+        Jeder Klick ist der Atemzug der Welt. Zuerst schaut die Engine, <strong>wo</strong> du bist und <strong>was</strong> gerade gilt: global, lokal, beim Spieler.
+        Dann prüft sie <strong>Bedingungen</strong> – freundlich, aber konsequent: „Darf das passieren?“. Sind die Checks bestanden, werden
+        <strong>Kosten</strong> abgezogen (z. B. Stamina, Zeit), anschließend <strong>Effekte</strong> angewandt (heilen, Items bewegen, Flags setzen).
+        Beim Raumwechsel laufen <strong>Events</strong> wie „beim Betreten“. Danach wählt sie die passende <strong>Beschreibung</strong> und zeichnet die Oberfläche neu.
+        So wieder und wieder: prüfen, wirken, zeigen – Rhythmus statt Chaos.
+      </p>
+      <ol>
+        <li>Kontext bauen</li>
+        <li>Bedingungen prüfen</li>
+        <li>Kosten abbuchen (optional)</li>
+        <li>Effekte ausführen</li>
+        <li>Events (z. B. onEnter)</li>
+        <li>Beschreibung wählen (priority + conditions)</li>
+        <li>UI aktualisieren</li>
+      </ol>
+    </section>
+
+    <!-- 7 -->
+    <section id="kap7" class="card">
+      <h2>7) Die vier großen Datenobjekte: Welt, Location, Item, Actor</h2>
+      <p>
+        Wenn eine Geschichte lebendig wirkt, liegt es daran, dass ihre Bestandteile gut sortiert sind.
+        <strong>Welt</strong> ist dein Universum mit Titel, Wetter und Startpunkt. <strong>Location</strong> ist der konkrete Ort – mit Dingen auf dem Boden,
+        Figuren im Raum, Wegen hinaus. <strong>Item</strong> sind die Requisiten, die du tragen und benutzen kannst.
+        <strong>Actor</strong> sind Figuren – freundlich oder feindlich –, mit Werten und möglichem Loot.
+        In der Adventure Engine haben diese vier „Familien“ ihre eigenen Dateien, klar beschriftet und angenehm lesbar.
+        Du baust Baustein für Baustein, und die Engine fügt sie zu einem Erlebnis zusammen.
+      </p>
+      <div class="grid-2">
+        <div>
+          <h3>7.1 Welt (world.jsonc)</h3>
+          <p class="muted">Titelblatt plus Wetter &amp; Startpunkt – Flags als bunte Merker.</p>
+          <ul>
+            <li><code class="inline">id</code>, <code class="inline">title</code>, <code class="inline">startLocation</code></li>
+            <li><code class="inline">globals:{ time, timeOfDay, weather, difficulty }</code></li>
+            <li><code class="inline">flags:[]</code> (Strings)</li>
+          </ul>
+        </div>
+        <div>
+          <h3>7.2 Location (locations/*.jsonc)</h3>
+          <p class="muted">Ort mit Zustand, Dingen, Figuren, Exits, Description, Actions &amp; Events.</p>
+          <ul>
+            <li><code class="inline">locals</code>, <code class="inline">items</code>, <code class="inline">actors</code></li>
+            <li><code class="inline">exits</code> (mit <em>requirements</em>, <em>onTraverse</em>)</li>
+            <li><code class="inline">description</code> (priority + conditions)</li>
+          </ul>
+        </div>
+        <div>
+          <h3>7.3 Item (items/*.jsonc)</h3>
+          <p class="muted">Aktionen im Inventar – mit Bedingungen, Kosten, Effekten.</p>
+          <ul>
+            <li><code class="inline">actions[]</code> → <em>eat</em>, <em>drink</em>, <em>use</em> …</li>
+            <li>Pfad-zu-Pfad: HP &lt; MaxHP</li>
+          </ul>
+        </div>
+        <div>
+          <h3>7.4 Actor (actors/*.jsonc)</h3>
+          <p class="muted">Bewohner: freundlich oder feindlich; mit Stats &amp; Loot.</p>
+          <ul>
+            <li><code class="inline">friendly: false</code> → „Angriff“ sichtbar</li>
+            <li><code class="inline">stats:{hp,attack,defense}</code>, <code class="inline">loot:[]</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section id="kap8" class="card">
+      <h2>8) Conditions – die Logiksprache der Adventure Engine</h2>
+      <p>
+        Bedingungen sind wie Verkehrszeichen: Sie sagen nicht „fahr los“, sie sagen „hier <em>darfst</em> du fahren“.
+        Eine Condition fragt: „Ist links-Wert in Relation zum rechts-Wert wahr?“ – das ist der Moment der Wahrheit.
+        <strong>Operatoren</strong> sind die Vergleichswörter: gleich, ungleich, kleiner, größer, enthält.
+        Weil das Leben dynamisch ist, darf die rechte Seite selbst ein <strong>Pfad</strong> sein – so vergleichst du z. B. aktuelle HP mit MaxHP.
+        Für komplexere Fälle baust du mit <strong>all/any/not</strong> kleine Logik-Sätze. Klingt technisch, fühlt sich mit Beispielen natürlich an.
+      </p>
+      <h3>8.1 Vergleiche (links–Operator–rechts)</h3>
+      <pre><code>{ "left": "&lt;pfad&gt;", "op": "&lt;operator&gt;", "right": &lt;wert oder { "path":"..." }&gt; }</code></pre>
+      <p class="muted">Operatoren: <span class="chip">==</span><span class="chip">!=</span><span class="chip">&lt;</span><span class="chip">&lt;=</span><span class="chip">&gt;</span><span class="chip">&gt;=</span><span class="chip">has</span><span class="chip">not_has</span><span class="chip">in</span><span class="chip">not_in</span></p>
+
+      <h3>8.2 Pfad-zu-Pfad statt nur Werte</h3>
+      <pre><code>{ "left":"player.stats.hp", "op":"&lt;", "right": { "path":"player.stats.maxHp" } }</code></pre>
+
+      <h3>8.3 Logik-Container all/any/not</h3>
+      <pre><code>{ "any": [
+  { "left":"player.inventory", "op":"has", "right":"schluessel" },
+  { "left":"world.flags", "op":"has", "right":"schluessel_flag" }
+]}</code></pre>
+
+      <h3>8.4 Debug-Ausgaben verstehen</h3>
+      <p>
+        <strong>Debugging</strong> ist Spurenlesen: Warum ist ein Weg blockiert?
+        Im Debug-Modus erklärt die Engine pro Bedingung <kbd>OK</kbd> oder <kbd>FAIL</kbd>, zeigt <em>Soll</em> und <em>Ist</em>.
+        So findest du Tippfehler in Pfaden, falsche IDs oder zu strenge Logik.
+        Grau heißt: gesperrt – aber im Debug klickbar, um die Begründung zu sehen. Freundlich, ehrlich, direkt.
+      </p>
+    </section>
+
+    <!-- 9 -->
+    <section id="kap9" class="card">
+      <h2>9) Effects – wenn Dinge wirklich passieren</h2>
+      <p>
+        Ein <strong>Effekt</strong> ist das „Dann“ in „Wenn-dann“. <em>Wenn</em> die Bedingung wahr ist, <em>dann</em> passiert etwas:
+        eine Nachricht, ein Wert ändert sich, ein Gegner erscheint, ein Item wandert ins Inventar.
+        Effekte sind Bausteine – wie Lego –, die du in Reihenfolge zusammenklickst.
+        So entsteht aus nüchterner Logik <em>Dramatik</em>: das Quietschen einer Truhe, der kleine Heilfunken nach einem Apfel.
+        Du erzählst nicht nur, <em>dass</em> etwas passierte; du <em>lässt</em> es passieren.
+      </p>
+      <h3>9.1 Häufige Effekte (Auswahl)</h3>
+      <ul>
+        <li><code class="inline">message</code>, <code class="inline">set</code>, <code class="inline">inc/dec</code>, <code class="inline">flag/unflag</code></li>
+        <li><code class="inline">give_item/remove_item/move_item</code>, <code class="inline">remove_item_here</code></li>
+        <li><code class="inline">heal/damage</code>, <code class="inline">spawn_actor/despawn_actor</code>, <code class="inline">move_player</code>, <code class="inline">random</code>, <code class="inline">attack</code></li>
+      </ul>
+      <h3>9.2 Komposition – mehrere Effekte nacheinander</h3>
+      <p>Truhe öffnen → <code class="inline">message</code> → <code class="inline">give_item</code> Schlüssel → <code class="inline">flag</code> → <code class="inline">remove_item_here</code> Truhe.</p>
+      <h3>9.3 Zufall und Kampf</h3>
+      <p><code class="inline">random</code> ist dein Würfel; <code class="inline">attack</code> löst leichten Schlagabtausch aus (HP, Attack, Defense, Loot).</p>
+    </section>
+
+    <!-- 10 -->
+    <section id="kap10" class="card">
+      <h2>10) Aktionen – wo Spielerinteraktion definiert wird</h2>
+      <p>
+        Aktionen sind die Knöpfe, die ein „Ich will“ in „Ich tue“ verwandeln.
+        Es gibt <strong>Location-Aktionen</strong> (nur hier), <strong>Item-Aktionen</strong> (im Inventar) und den <strong>Kampf</strong> gegen feindliche Figuren.
+        Jede Aktion wird durch <strong>conditions</strong> freigeschaltet, nimmt ggf. <strong>costs</strong>, führt <strong>effects</strong> aus und schreibt einen freundlichen
+        <code class="inline">successText</code>. Ein Spiel ohne Aktionen wäre wie ein Buch ohne Umblättern – schön, aber stumm.
+        Aktionen geben deiner Welt <em>Handlungs-Kraft</em>.
+      </p>
+      <h3>10.1 Location-Aktionen</h3>
+      <p>„Truhe öffnen“, „Schalter umlegen“, „Fackel anzünden“ – Bedingungen sichern Logik (z. B. Truhe muss hier liegen).</p>
+      <h3>10.2 Item-Aktionen</h3>
+      <p>Items werden durch <code class="inline">actions[]</code> zu Miniprogrammen: Apfel nur essen, wenn HP &lt; MaxHP, Elixier bei niedriger Stamina, usw.</p>
+      <h3>10.3 Exits mit Requirements</h3>
+      <p>Ausgänge sind Versprechen: „Hier geht’s weiter – <em>wenn</em> …“. Anforderungen prüfen Schlüssel, Flags, Tageszeit, Wetter …</p>
+    </section>
+
+    <!-- 11 -->
+    <section id="kap11" class="card">
+      <h2>11) Kochbuch (Rezepte für typische Features)</h2>
+      <p>
+        Rezepte sind Abkürzungen durch den Ideenwald. Du musst nicht jedes Mal neu erfinden, wie eine verschlossene Tür funktioniert.
+        Kopiere die Struktur, passe IDs an, erzähle deinen Twist. Das Kochbuch spart Zeit und lässt Platz für Charaktere und Texte.
+        Und wenn du die Muster einmal kennst, kombinierst du sie frei – wie Akkorde zu deiner Lieblingsmusik.
+        Hier ein paar Startpunkte, die du sofort einsetzen kannst.
+      </p>
+      <h3>11.1 Verschlossene Tür mit Schlüssel</h3>
+      <ul>
+        <li>Truhe-Aktion: <code class="inline">give_item: schluessel</code> + <code class="inline">flag: schluessel_flag</code></li>
+        <li>Exit-Requirement: <code class="inline">any</code> von „Inventar hat Schlüssel“ oder „Flag gesetzt“</li>
+      </ul>
+      <h3>11.2 Einmalige Belohnung pro Raum</h3>
+      <ul>
+        <li><code class="inline">onEnter</code>: <code class="inline">inc current.locals.visits</code></li>
+        <li><code class="inline">onFirstEnter</code>: Nachricht + kleiner Bonus</li>
+      </ul>
+      <h3>11.3 Tag–Nacht-Zyklus</h3>
+      <ul>
+        <li>Aktion „Warten“: <code class="inline">inc world.globals.time</code> → <code class="inline">timeOfDay</code> zyklisch ändern</li>
+        <li>Beschreibungen reagieren auf <code class="inline">timeOfDay</code></li>
+      </ul>
+      <h3>11.4 Rätsel mit drei Schaltern</h3>
+      <ul>
+        <li>Drei <code class="inline">locals</code>-Booleans (A, B, C) toggeln</li>
+        <li>Geheimtür: <code class="inline">requirements: { "all":[A==true,B==true,C==true] }</code></li>
+      </ul>
+      <h3>11.5 Crafting: zwei Items werden zu einem</h3>
+      <ul>
+        <li>Item-Aktion „Mischen“: Bedingungen (beide Items vorhanden)</li>
+        <li>Effekte: <code class="inline">remove_item</code> ×2, <code class="inline">give_item</code> neu, <code class="inline">message</code></li>
+      </ul>
+    </section>
+
+    <!-- 12 -->
+    <section id="kap12" class="card">
+      <h2>12) Namensgebung, Ordnung, Versionierung</h2>
+      <p>
+        Gute Namen sind wie gute Wegweiser – man verläuft sich weniger. Nimm kurze, klare <strong>IDs</strong> ohne Leerzeichen,
+        z. B. <code class="inline">grabkammer</code>, <code class="inline">schluessel_bronze</code>.
+        Halte die <strong>Ordnerstruktur</strong> sauber; sie ist dein zweites Gedächtnis.
+        Nutze <strong>Kommentare</strong> in <code class="inline">.jsonc</code> großzügig: Du sprichst damit zu deinem zukünftigen Ich – und zu Freund:innen, die mitbauen.
+        Und mach regelmäßig <strong>Backups</strong>: Welten wachsen, Fehler auch – Sicherheit beruhigt und macht mutig.
+      </p>
+      <ul>
+        <li>Einheitliche Prefixe: <span class="chip">boss_</span><span class="chip">side_</span><span class="chip">puzzle_</span></li>
+        <li>Versioniere große Änderungen (Ordner duplizieren mit Datum)</li>
+      </ul>
+    </section>
+
+    <!-- 13 -->
+    <section id="kap13" class="card">
+      <h2>13) Fehlerhilfe (Debuggen &amp; Fallstricke)</h2>
+      <p>
+        Fehler sind keine Feinde, sondern Signale: „Hier stimmt was nicht – noch nicht.“
+        <strong>Debugging</strong> bedeutet, dieses Signal zu lesen. Mit Debug-Modus siehst du pro Bedingung <em>Ist-Werte</em> und <em>Soll-Werte</em> – wie ein Röntgenbild für Regeln.
+        Häufige Probleme sind banal: Tippfehler in Pfaden, falsche IDs, zu strenge Bedingungen. Geh freundlich mit dir um:
+        Weltbau ist kreativ <em>und</em> präzise – das braucht Luft und Zeit. Jeder gefundene Fehler macht deine Welt besser.
+      </p>
+      <ul>
+        <li>Aktion grau? → Debug klicken, Begründung lesen.</li>
+        <li>Start-Ort existiert? → <code class="inline">world.startLocation</code> prüfen.</li>
+        <li>Item nicht aufnehmbar? → Liegt es in <code class="inline">location.items</code>? ID korrekt?</li>
+        <li>Gegner „unkaputtbar“? → Hat er <code class="inline">stats.hp</code>? Wird er entfernt?</li>
+      </ul>
+    </section>
+
+    <!-- 14 -->
+    <section id="kap14" class="card">
+      <h2>14) Best Practices (Checkliste)</h2>
+      <p>
+        Disziplin klingt streng, ist aber nur die Schwester der Gelassenheit. Mit ein paar Gewohnheiten machst du dir das Leben leicht:
+        klein anfangen, oft testen, gut benennen, Debug nutzen, regelmäßig sichern. Belohne Fortschritt – auch kleine.
+        Eine gute Welt baut man wie ein gutes Lied: Takt für Takt. Diese Liste hilft dir, fokussiert zu bleiben und Spaß zu behalten.
+      </p>
+      <ul>
+        <li>Klein starten, schrittweise erweitern</li>
+        <li>Sprechende IDs</li>
+        <li>Conditions simpel halten und kombinieren</li>
+        <li>Beschreibungen priorisieren</li>
+        <li><code class="inline">message</code>/<code class="inline">successText</code> für Feedback</li>
+        <li>Debug früh und oft</li>
+        <li>Häufig speichern &amp; sichern</li>
+        <li>JSON-C-Kommentare als Lernpfad nutzen</li>
+      </ul>
+    </section>
+
+    <!-- 15 -->
+    <section id="kap15" class="card">
+      <h2>15) Glossar (alles auf einen Blick)</h2>
+      <p>
+        Wörter sind Werkzeuge; je besser du sie kennst, desto leichter baust du.
+        Dieses Glossar gibt dir die Kurzdefinitionen – ideal zum schnellen Nachschlagen,
+        wenn ein Begriff im Kopf kurz entwischt ist.
+      </p>
+      <ul>
+        <li><strong>Adventure Engine:</strong> Maschine, die deine Weltdateien liest und als Spiel erlebbar macht.</li>
+        <li><strong>Programm:</strong> Abfolge von Anweisungen für den Computer.</li>
+        <li><strong>Algorithmus:</strong> Schrittfolge zur Lösung einer Aufgabe (Entscheidungsrezept).</li>
+        <li><strong>Variable:</strong> Benannter Platz für einen Wert (Zahl, Text, Liste …).</li>
+        <li><strong>Bedingung (Condition):</strong> Ja/Nein-Frage über Variablen, steuert Freigaben.</li>
+        <li><strong>Operator:</strong> Vergleichswort wie <code class="inline">==</code>, <code class="inline">&lt;</code>, <code class="inline">has</code>, <code class="inline">in</code>.</li>
+        <li><strong>Global:</strong> Gilt überall (<code class="inline">world.*</code>).</li>
+        <li><strong>Lokal:</strong> Gilt nur im aktuellen Raum (<code class="inline">current.locals.*</code>).</li>
+        <li><strong>Flag:</strong> Globaler Schalter (String in <code class="inline">world.flags</code>).</li>
+        <li><strong>Location:</strong> Raum mit Items, Actors, Exits, Actions, Description.</li>
+        <li><strong>Exit:</strong> Verbindung zu anderer Location (mit <em>requirements</em>).</li>
+        <li><strong>Item:</strong> Gegenstand, oft mit <code class="inline">actions[]</code> im Inventar.</li>
+        <li><strong>Actor:</strong> Figur/NPC/Monster mit Stats &amp; Loot.</li>
+        <li><strong>Action:</strong> Interaktion (Knopf/Befehl) mit <em>conditions</em>, <em>costs</em>, <em>effects</em>.</li>
+        <li><strong>Effect:</strong> Veränderung des Zustands (Heilen, Setzen, Bewegen, Nachricht …).</li>
+        <li><strong>Event:</strong> Automatischer Effektblock (z. B. beim Betreten).</li>
+        <li><strong>Inventory:</strong> Liste der Item-IDs beim Spieler.</li>
+        <li><strong>Debug-Modus:</strong> Erklärmodus, der Bedingungen &amp; Werte offenlegt.</li>
+        <li><strong>JSON:</strong> Datenformat (ohne Kommentare).</li>
+        <li><strong>JSON-C:</strong> JSON mit Kommentaren – perfekt zum Erklären.</li>
+      </ul>
+    </section>
+
+    <!-- 16 -->
+    <section id="kap16" class="card">
+      <h2>16) FAQ (kurz &amp; konkret)</h2>
+      <p>
+        Fragen sind Leitern – sie helfen dir, schnell höher zu kommen. Vielleicht fragst du dich,
+        ob du programmieren können musst (nein), warum JSON-C so praktisch ist (weil es dir das „Warum“ erlaubt),
+        oder was du tust, wenn ein Knopf nicht geht (Debug lesen). Vielleicht willst du wissen, wie man teilt (Ordner kopieren)
+        oder wie man Regeln ändert (Conditions/Effekte in Dateien). Erlaube dir, neugierig zu sein – die Engine ist auf deiner Seite.
+      </p>
+      <ul>
+        <li><strong>Muss ich programmieren?</strong> Nein. Du bearbeitest Textdateien.</li>
+        <li><strong>Warum JSON-C?</strong> Kommentare erklären Entscheidungen – Lernen im Material.</li>
+        <li><strong>Wie Regeln ändern?</strong> In den Dateien: <code class="inline">conditions</code>/<code class="inline">effects</code>.</li>
+        <li><strong>Nichts passiert?</strong> Debug an, grauen Button klicken, Log lesen.</li>
+        <li><strong>Welt teilen?</strong> Ordner kopieren/weitergeben – die Dateien <em>sind</em> die Welt.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>Fertig! Diese HTML-Seite kannst du speichern und offline lesen. Wenn du möchtest, baue daraus ein kleines Wiki für deine Welt – Kapitel verlinken, Beispiele ergänzen, Screenshots einfügen. Viel Spaß beim Weltenbauen mit der <strong>Adventure Engine</strong>! ✨</p>
+    </footer>
+  </div>
+</body>
+</html>
